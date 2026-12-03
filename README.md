@@ -8,7 +8,7 @@
 
 **Live demo:** [geospatial-ml-374ed002e5df.herokuapp.com](https://geospatial-ml-374ed002e5df.herokuapp.com) · [API docs](https://geospatial-ml-374ed002e5df.herokuapp.com/docs)
 
-PyTorch + FastAPI platform for analysing satellite imagery and LiDAR point clouds. Eight endpoints covering land-cover classification, anomaly detection, change detection, tree crown segmentation, LiDAR forest inventory, GradCAM explainability, spectral indices, and a poverty proxy estimator.
+PyTorch + FastAPI platform for analysing satellite imagery and LiDAR point clouds. Nine endpoints covering land-cover classification, anomaly detection, change detection, tree crown segmentation, LiDAR forest inventory, GradCAM explainability, spectral indices, and a poverty proxy estimator.
 
 ---
 
@@ -18,6 +18,7 @@ PyTorch + FastAPI platform for analysing satellite imagery and LiDAR point cloud
 |---|---|---|
 | `POST /predict` | 10-class land-cover classification | ResNet-50 fine-tuned on EuroSAT |
 | `POST /anomaly` | Unsupervised anomaly detection | Convolutional Autoencoder (IEEE IJCNN 2024) |
+| `POST /anomaly/batch` | Batch anomaly detection on multiple satellite images | Convolutional Autoencoder (IEEE IJCNN 2024) |
 | `POST /change-detect` | Temporal change detection (before/after) | ResNet-50 feature-space comparison |
 | `POST /segment` | Tree crown instance segmentation | Mask R-CNN (ResNet-50 + FPN, COCO pretrained) |
 | `POST /pointcloud` | LiDAR forest inventory | CHM + ITS watershed segmentation |
@@ -176,7 +177,7 @@ No manual steps needed after pushing — just push and the live URL updates in ~
 ```
 src/
   api/
-    main.py             FastAPI app (8 endpoints + /health)
+    main.py             FastAPI app (9 endpoints + /health)
     static/             Browser UI — index.html, app.js, samples/
   data/
     preprocessing.py    rasterio GeoTIFF → normalised tensor
