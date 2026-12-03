@@ -86,6 +86,56 @@ def test_anomaly_503_when_autoencoder_missing(monkeypatch) -> None:
     response = client.post("/anomaly", files={"file": ("x.png", b"not an image")})
     assert response.status_code == 503
 
+def test_anomaly_batch_scores_all_valid_images(monkeypatch) -> None:
+    from src.api import main
+    import src.anomaly as anomaly_module
+
+    monkeypatch.setattr(main, "autoencoder", object())
+
+    def fake_compute_anomaly_score(model, path, image_size, device, threshold):
+        return {
+            "anomaly_score": 0.12,
+            "is_anomaly": True,
+            "threshold": threshold,
+            "heatmap": [[0.1, 0.2], [0.3, 0.4]],
+        }
+
+    monkeypatch.setattr(
+        anomaly_module,
+        "compute_anomaly_score",
+        fake_compute_anomaly_score,
+    )
+
+    client = TestClient(app)
+    response = client.post(
+        "/anomaly/batch",
+        files=[
+            ("files", ("a.png", _png_bytes(), "image/png")),
+            ("files", ("b.png", _png_bytes((8, 8), (200, 50, 50)), "image/png")),
+        ],
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert len(payload["results"]) == 2
+    assert payload["failed"] == []
+    assert payload["results"][0]["anomaly_score"] == 0.12
+
+def test_anomaly_batch_503_when_autoencoder_missing(monkeypatch) -> None:
+    from src.api import main
+
+    monkeypatch.setattr(main, "autoencoder", None)
+
+    client = TestClient(app)
+    response = client.post(
+        "/anomaly/batch",
+        files=[
+            ("files", ("a.png", _png_bytes(), "image/png")),
+        ],
+    )
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Anomaly detector not loaded."
 
 def test_rate_limit_returns_429_after_threshold(monkeypatch) -> None:
     """Hammering a rate-limited endpoint past its per-minute cap returns 429."""
