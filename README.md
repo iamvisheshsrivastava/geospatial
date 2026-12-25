@@ -227,3 +227,7 @@ tests/                  pytest suite
 ## Contributing
 
 Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for setup steps, and check issues labeled [`good first issue`](https://github.com/iamvisheshsrivastava/geospatial/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) if you want a place to start.
+
+## License
+
+This project is licensed under the MIT License. See [LICENSE](LICENSE).
