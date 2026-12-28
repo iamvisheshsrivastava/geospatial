@@ -85,6 +85,10 @@ class AnomalyResponse(BaseModel):
     threshold: float
     heatmap: list[list[float]]  # H×W, values in [0,1]
 
+class BatchAnomalyResponse(BaseModel):
+    results: list[AnomalyResponse]
+    failed: list[dict]
+
 
 class ChangeDetectionResponse(BaseModel):
     change_score: float
@@ -180,7 +184,7 @@ STATIC_DIR = Path(__file__).parent / "static"
 app = FastAPI(
     title="Satellite Geospatial ML Platform",
     description=(
-        "Eight AI capabilities for satellite imagery and LiDAR analysis, across 14 "
+        "Eight AI capabilities for satellite imagery and LiDAR analysis, across 15 "
         "endpoints (incl. batch/async variants and job status): land-cover "
         "classification, unsupervised anomaly detection, temporal change detection, "
         "tree crown segmentation, LiDAR forest inventory, GradCAM explainability, "
@@ -748,6 +752,71 @@ async def anomaly_detect(
         tmp_path.unlink(missing_ok=True)
 
 
+
+@app.post("/anomaly/batch", response_model=BatchAnomalyResponse)
+async def anomaly_batch(
+    files: list[UploadFile] = File(...),
+    threshold: float | None = None,
+) -> BatchAnomalyResponse:
+    """Detect anomalies in multiple satellite images (issue #59).
+
+    Each image is processed independently. A failed image is recorded in
+    `failed` without preventing the remaining images from being processed.
+    """
+    if len(files) > settings.max_batch_size:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Batch of {len(files)} exceeds the {settings.max_batch_size}-image limit.",
+        )
+
+    async with _model_lock:
+        if autoencoder is None:
+            raise HTTPException(status_code=503, detail="Anomaly detector not loaded.")
+
+        from src.anomaly import compute_anomaly_score
+
+        results: list[AnomalyResponse] = []
+        failed: list[dict] = []
+        tmp_paths: list[Path] = []
+        effective_threshold = threshold if threshold is not None else autoencoder_threshold
+
+        try:
+            for f in files:
+                name = f.filename or "upload"
+                try:
+                    content = await _read_upload_capped(f)
+                    tmp_path = _save_upload(f, content)
+                    tmp_paths.append(tmp_path)
+
+                    result = compute_anomaly_score(
+                        autoencoder,
+                        tmp_path,
+                        autoencoder_image_size,
+                        device,
+                        effective_threshold,
+                    )
+
+                    results.append(
+                        AnomalyResponse(
+                            anomaly_score=result["anomaly_score"],
+                            is_anomaly=result["is_anomaly"],
+                            threshold=result["threshold"],
+                            heatmap=result["heatmap"],
+                        )
+                    )
+
+                except HTTPException as exc:
+                    failed.append({"filename": name, "error": str(exc.detail)})
+                except Exception as exc:
+                    failed.append({"filename": name, "error": str(exc)})
+
+            return BatchAnomalyResponse(results=results, failed=failed)
+
+        finally:
+            for tmp_path in tmp_paths:
+                tmp_path.unlink(missing_ok=True)
+
+
 @app.post("/change-detect", response_model=ChangeDetectionResponse)
 async def change_detect(
     before: UploadFile = File(...),
@@ -784,7 +853,6 @@ async def change_detect(
     finally:
         for _p in tmp_paths:
             _p.unlink(missing_ok=True)
-
 
 async def _segment_infer(tmp_path: Path, confidence_threshold: float) -> dict:
     """Core Mask R-CNN segmentation pipeline.
